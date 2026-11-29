@@ -268,13 +268,18 @@ function openOrderInputModal() {
         const datePart = orderNo.substring(10,18);
         if(datePart !== getTodayDateString()){ showToast('订单号无效,请检查后重新输入','error'); shakeForm(modal); return; }
         submitBtn.disabled=true; submitBtn.innerText='验证中...';
+        const withTimeout = (promise, ms = 15000) => Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('请求超时，请检查网络后重试')), ms))
+        ]);
         try {
-            const { data: existingOrder, error: checkError } = await supabaseClient.from('GameTogether').select('id, order_id').eq('order_id', orderNo).maybeSingle();
+            const { data: existingOrder, error: checkError } = await withTimeout(supabaseClient.from('GameTogether').select('id, order_id').eq('order_id', orderNo).maybeSingle());
             if(checkError) throw checkError;
             if(existingOrder){ showToast('该订单号已被使用','error'); shakeForm(modal); submitBtn.disabled=false; submitBtn.innerText='提交'; return; }
-            const { error } = await supabaseClient.from('GameTogether').update({ is_member: true, order_id: orderNo }).eq('id', currentUser.id);
+            const { error } = await withTimeout(supabaseClient.from('GameTogether').update({ is_member: true, order_id: orderNo }).eq('id', currentUser.id));
             if(error) throw error;
-            currentUserProfile.is_member = true;
+            if (!currentUserProfile) currentUserProfile = { is_member: true };
+            else currentUserProfile.is_member = true;
             showToast('会员开通成功！','success');
             closeModal();
             updateUIForLoggedInUser();
@@ -466,15 +471,17 @@ document.addEventListener('DOMContentLoaded',()=>{
     initAuthEvents(); 
     checkAuthStatus(); 
     if (supabaseClient) {
-        supabaseClient.auth.onAuthStateChange(async (event, session) => {
+        supabaseClient.auth.onAuthStateChange((event, session) => {
             if (event === 'PASSWORD_RECOVERY') {
-                if (session?.user) {
-                    currentUser = session.user;
-                    await fetchUserProfile();
-                    updateUIForLoggedInUser();
-                }
-                openChangePasswordModal();
-                showToast('验证通过，请设置您的新密码', 'info');
+                setTimeout(async () => {
+                    if (session?.user) {
+                        currentUser = session.user;
+                        await fetchUserProfile();
+                        updateUIForLoggedInUser();
+                    }
+                    openChangePasswordModal();
+                    showToast('验证通过，请设置您的新密码', 'info');
+                }, 0);
             }
         });
     }
