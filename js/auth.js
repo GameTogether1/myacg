@@ -273,13 +273,11 @@ function openOrderInputModal() {
             new Promise((_, reject) => setTimeout(() => reject(new Error('请求超时，请检查网络后重试')), ms))
         ]);
         try {
-            const { data: existingOrder, error: checkError } = await withTimeout(supabaseClient.from('GameTogether').select('id, order_id').eq('order_id', orderNo).maybeSingle());
-            if(checkError) throw checkError;
-            if(existingOrder){ showToast('该订单号已被使用','error'); shakeForm(modal); submitBtn.disabled=false; submitBtn.innerText='提交'; return; }
-            const { error } = await withTimeout(supabaseClient.from('GameTogether').update({ is_member: true, order_id: orderNo }).eq('id', currentUser.id));
+            const { data: rpcRes, error } = await withTimeout(supabaseClient.rpc('activate_vip_by_order', { p_order_id: orderNo }));
             if(error) throw error;
-            if (!currentUserProfile) currentUserProfile = { is_member: true };
-            else currentUserProfile.is_member = true;
+            if(!rpcRes?.ok){ showToast(rpcRes?.message || '订单号无效或已被使用','error'); shakeForm(modal); submitBtn.disabled=false; submitBtn.innerText='提交'; return; }
+            if (!currentUserProfile) currentUserProfile = { is_member: true, order_id: orderNo };
+            else { currentUserProfile.is_member = true; currentUserProfile.order_id = orderNo; }
             showToast('会员开通成功！','success');
             closeModal();
             updateUIForLoggedInUser();
